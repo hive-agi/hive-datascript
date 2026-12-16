@@ -120,9 +120,102 @@
    :refactor - Refactoring tasks"
   #{:coding :docs :review :test :refactor})
 
+(def daemon-attribute-renames
+  "The vessel-neutral name each legacy Emacs-named daemon attribute became.
+
+   A 'daemon' here is one addressable VESSEL instance — whichever editor the
+   operator drives. Emacs is one vessel; Vim and VS Code are others, so the
+   attributes carry no editor's name.
+
+   A row written before the rename carries the old keys. Read this map to
+   migrate it (`rename-daemon-attrs`); the schema declares both so a stored
+   row stays readable and valid across the change."
+  {:emacs-daemon/id            :vessel-daemon/id
+   :emacs-daemon/socket-name   :vessel-daemon/socket-name
+   :emacs-daemon/pid           :vessel-daemon/pid
+   :emacs-daemon/emacsclient   :vessel-daemon/editorclient
+   :emacs-daemon/status        :vessel-daemon/status
+   :emacs-daemon/started-at    :vessel-daemon/started-at
+   :emacs-daemon/heartbeat-at  :vessel-daemon/heartbeat-at
+   :emacs-daemon/error-message :vessel-daemon/error-message
+   :emacs-daemon/error-count   :vessel-daemon/error-count
+   :emacs-daemon/lings         :vessel-daemon/lings
+   :emacs-daemon/host          :vessel-daemon/host
+   :emacs-daemon/port          :vessel-daemon/port
+   :emacs-daemon/health-score  :vessel-daemon/health-score})
+
+(defn rename-daemon-attrs
+  "Rewrite the legacy `:emacs-daemon/*` keys of an entity map to their
+   vessel-neutral `:vessel-daemon/*` names (see `daemon-attribute-renames`).
+
+   Pure and idempotent: a key that is already vessel-neutral is left alone,
+   and a map with none of the legacy keys comes back equal. An entity that
+   carries BOTH spellings of one attribute keeps the vessel-neutral value —
+   it is the one written after the rename."
+  [entity]
+  (reduce (fn [acc [legacy canonical]]
+            (if (contains? acc legacy)
+              (let [v (get acc legacy)]
+                (-> acc
+                    (dissoc legacy)
+                    (update canonical #(if (some? %) % v))))
+              acc))
+          entity
+          daemon-attribute-renames))
+
 ;;; =============================================================================
 ;;; Schema Definition
 ;;; =============================================================================
+
+(def legacy-daemon-schema
+  "The DEPRECATED `:emacs-daemon/*` daemon attributes, declared beside their
+   vessel-neutral `:vessel-daemon/*` replacements.
+
+   Emacs is one vessel, so the schema names no editor. These keys stay
+   declared so a row written before the rename is still a valid entity and a
+   reader of the old key still finds it; `daemon-attribute-renames` maps each
+   to its canonical name and `rename-daemon-attrs` applies it. Drop this map
+   once no stored row carries the legacy spelling."
+  {:emacs-daemon/id
+   {:db/doc "DEPRECATED — use :vessel-daemon/id"
+    :db/unique :db.unique/identity}
+
+   :emacs-daemon/socket-name
+   {:db/doc "DEPRECATED — use :vessel-daemon/socket-name"}
+
+   :emacs-daemon/pid
+   {:db/doc "DEPRECATED — use :vessel-daemon/pid"}
+
+   :emacs-daemon/emacsclient
+   {:db/doc "DEPRECATED — use :vessel-daemon/editorclient"}
+
+   :emacs-daemon/status
+   {:db/doc "DEPRECATED — use :vessel-daemon/status"}
+
+   :emacs-daemon/started-at
+   {:db/doc "DEPRECATED — use :vessel-daemon/started-at"}
+
+   :emacs-daemon/heartbeat-at
+   {:db/doc "DEPRECATED — use :vessel-daemon/heartbeat-at"}
+
+   :emacs-daemon/error-message
+   {:db/doc "DEPRECATED — use :vessel-daemon/error-message"}
+
+   :emacs-daemon/error-count
+   {:db/doc "DEPRECATED — use :vessel-daemon/error-count"}
+
+   :emacs-daemon/lings
+   {:db/doc "DEPRECATED — use :vessel-daemon/lings"
+    :db/cardinality :db.cardinality/many}
+
+   :emacs-daemon/host
+   {:db/doc "DEPRECATED — use :vessel-daemon/host"}
+
+   :emacs-daemon/port
+   {:db/doc "DEPRECATED — use :vessel-daemon/port"}
+
+   :emacs-daemon/health-score
+   {:db/doc "DEPRECATED — use :vessel-daemon/health-score"}})
 
 (def schema
   "DataScript schema for swarm state.
@@ -130,9 +223,15 @@
    Design notes:
    - :db.type/ref for entity relationships (enables joins)
    - :db/unique for primary keys
-   - :db.cardinality/many for collections (presets, files)"
+   - :db.cardinality/many for collections (presets, files)
 
-  {;;; =========================================================================
+   The map is BASE-ENTITIES merged with `legacy-daemon-schema`, which keeps the
+   pre-rename `:emacs-daemon/*` attributes declared so a row written before the
+   vessel-neutral rename stays valid and readable. New writes use the canonical
+   `:vessel-daemon/*` names (`rename-daemon-attrs` migrates an old row)."
+
+  (merge
+   {;;; =========================================================================
    ;;; Slave Entity
    ;;; =========================================================================
 
@@ -573,49 +672,54 @@
    {:db/doc "Map of {ling-id {:tab T :row R :col C}} positions (stored as EDN string)"}
 
    ;;; =========================================================================
-   ;;; Emacs Daemon Entity (Daemon lifecycle management)
+   ;;; Vessel Daemon Entity (Daemon lifecycle management)
+   ;;;
+   ;;; A daemon is one addressable VESSEL instance — the editor or terminal the
+   ;;; operator drives. Emacs is one vessel, so no attribute names it.
    ;;; =========================================================================
 
-   :emacs-daemon/id
-   {:db/doc "Unique identifier for the Emacs daemon (e.g., socket name)"
+   :vessel-daemon/id
+   {:db/doc "Unique identifier for the vessel daemon (e.g., socket name)"
     :db/unique :db.unique/identity}
 
-   :emacs-daemon/socket-name
-   {:db/doc "Emacs daemon socket name (for emacsclient -s)"}
+   :vessel-daemon/socket-name
+   {:db/doc "Vessel daemon socket name (e.g., the name the editor's client connects to)"}
 
-   :emacs-daemon/pid
-   {:db/doc "Operating system process ID of the Emacs daemon"}
+   :vessel-daemon/pid
+   {:db/doc "Operating system process ID of the vessel daemon"}
 
-   :emacs-daemon/emacsclient
-   {:db/doc "Path to the emacsclient binary used to communicate"}
+   :vessel-daemon/editorclient
+   {:db/doc "Path to the client binary the vessel is driven through"}
 
-   :emacs-daemon/status
+   :vessel-daemon/status
    {:db/doc "Current status: :active :stale :error :terminated"}
 
-   :emacs-daemon/started-at
+   :vessel-daemon/started-at
    {:db/doc "Timestamp when daemon was registered"}
 
-   :emacs-daemon/heartbeat-at
+   :vessel-daemon/heartbeat-at
    {:db/doc "Timestamp of last successful heartbeat"}
 
-   :emacs-daemon/error-message
+   :vessel-daemon/error-message
    {:db/doc "Last error message (set when status is :error)"}
 
-   :emacs-daemon/error-count
+   :vessel-daemon/error-count
    {:db/doc "Cumulative count of errors encountered"}
 
-   :emacs-daemon/lings
+   :vessel-daemon/lings
    {:db/doc "Set of ling/slave IDs bound to this daemon"
     :db/cardinality :db.cardinality/many}
 
    ;; Multi-daemon network support (ADR-010)
-   :emacs-daemon/host
+   :vessel-daemon/host
    {:db/doc "Network host where the daemon is running (for remote daemons, e.g., 'localhost', '192.168.1.10')"}
 
-   :emacs-daemon/port
+   :vessel-daemon/port
    {:db/doc "Network port for remote daemon connection (TCP server mode, e.g., 9999)"}
 
-   :emacs-daemon/health-score
+   :vessel-daemon/health-score
    {:db/doc "Health score 0-100 based on response latency, error rate, and availability.
             Used for daemon selection in multi-daemon setups.
-            70-100=healthy (preferred), 30-69=degraded, 0-29=unhealthy (avoid)"}})
+            70-100=healthy (preferred), 30-69=degraded, 0-29=unhealthy (avoid)"}}
+
+   legacy-daemon-schema))
