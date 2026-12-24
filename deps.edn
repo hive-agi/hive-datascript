@@ -1,5 +1,5 @@
 {:paths ["src"]
- :deps {org.clojure/clojure {:mvn/version "1.12.6"}
+ :deps {org.clojure/clojure {:mvn/version "1.12.8"}
 
         ;; datascript: in-memory Datalog store.
         datascript/datascript {:mvn/version "1.8.1"}
@@ -12,7 +12,7 @@
         io.github.hive-agi/hive-di  {:mvn/version "0.5.4"}
 
         com.taoensso/timbre {:mvn/version "6.8.0"}
-        metosin/malli {:mvn/version "0.20.3"}}
+        metosin/malli {:mvn/version "0.20.4"}}
 
  :aliases
  {:test {:extra-paths ["test"]
